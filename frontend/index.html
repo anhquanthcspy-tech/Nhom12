@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Room Borrow Management - Nhóm 12</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --danger: #dc2626;
+      --success: #16a34a;
+      --warning: #d97706;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 14px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 18px; }
+    .container { max-width: 1160px; margin: 20px auto; padding: 0 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      margin-bottom: 18px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .card h2 { margin: 0 0 14px; font-size: 16px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    input, select, button {
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      font-size: 14px;
+    }
+    button {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover { background: var(--primary-hover); }
+    button.secondary { background: #475569; }
+    button.danger { background: var(--danger); }
+    button.success { background: var(--success); }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 9px 8px; text-align: left; }
+    th { background: #f8fafc; font-weight: 700; }
+    .badge {
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-block;
+    }
+    .Pending { background: #fef3c7; color: #92400e; }
+    .Approved { background: #dcfce7; color: #166534; }
+    .Rejected { background: #fee2e2; color: #991b1b; }
+    .Cancelled { background: #e5e7eb; color: #374151; }
+    .Active { background: #dcfce7; color: #166534; }
+    .Maintenance { background: #ffedd5; color: #9a3412; }
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      background: #111827;
+      color: #fff;
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 14px;
+      z-index: 999;
+      display: none;
+      max-width: 380px;
+    }
+    .hidden { display: none; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .stat-box { border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: #f8fafc; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Room Borrow Management — Hệ thống quản lý mượn phòng</h1>
+    <div id="userBar" class="row">
+      <input id="loginUsername" type="text" placeholder="Username" value="202414782" />
+      <input id="loginPassword" type="password" placeholder="Password" value="123456" />
+      <button onclick="login()">Đăng nhập</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- 1. TRA CỨU PHÒNG TRỐNG -->
+    <div class="card">
+      <h2>1. Tra cứu phòng trống & chống trùng lịch</h2>
+      <div class="row">
+        <label>Ngày: <input id="searchDate" type="date" value="2026-12-10" /></label>
+        <label>Ca học:
+          <select id="searchShift">
+            <option value="Ca 1">Ca 1</option>
+            <option value="Ca 2">Ca 2</option>
+            <option value="Ca 3" selected>Ca 3</option>
+            <option value="Ca 4">Ca 4</option>
+            <option value="Ca 5">Ca 5</option>
+          </select>
+        </label>
+        <input id="searchBuilding" type="text" placeholder="Tòa nhà (vd: Nhà D3)" />
+        <input id="searchCapacity" type="number" placeholder="Sức chứa tối thiểu" style="width:165px" />
+        <button onclick="searchAvailableRooms()">Tìm phòng trống</button>
+        <button class="secondary" onclick="loadAllRooms()">Xem tất cả phòng</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Mã phòng</th>
+            <th>Tên phòng</th>
+            <th>Tòa nhà</th>
+            <th>Sức chứa</th>
+            <th>Thiết bị</th>
+            <th>Trạng thái</th>
+            <th>Thao tác</th>
+          </tr>
+        </thead>
+        <tbody id="roomsTableBody"></tbody>
+      </table>
+    </div>
+
+    <!-- 2. GỬI ĐƠN MƯỢN PHÒNG -->
+    <div class="card" id="bookingFormCard">
+      <h2>2. Gửi đơn mượn phòng</h2>
+      <div class="row">
+        <input id="bookRoomId" type="text" placeholder="Mã phòng (vd: R_D3_502)" value="R_B1_201" />
+        <input id="bookDate" type="date" value="2026-12-10" />
+        <select id="bookShift">
+          <option value="Ca 1">Ca 1</option>
+          <option value="Ca 2">Ca 2</option>
+          <option value="Ca 3" selected>Ca 3</option>
+          <option value="Ca 4">Ca 4</option>
+          <option value="Ca 5">Ca 5</option>
+        </select>
+        <input id="bookPurpose" type="text" placeholder="Mục đích mượn phòng" style="flex:1; min-width:240px" />
+        <button class="success" onclick="createBooking()">Gửi đơn</button>
+      </div>
+    </div>
+
+    <!-- 3. ĐƠN MƯỢN CỦA TÔI & THÔNG BÁO -->
+    <div class="card" id="memberSection">
+      <h2>3. Đơn mượn của tôi</h2>
+      <button class="secondary" onclick="loadMyBookings()">Làm mới đơn của tôi</button>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Phòng</th>
+            <th>Ngày</th>
+            <th>Ca</th>
+            <th>Mục đích</th>
+            <th>Trạng thái</th>
+            <th>Lý do từ chối</th>
+            <th>Hành động</th>
+          </tr>
+        </thead>
+        <tbody id="myBookingsBody"></tbody>
+      </table>
+    </div>
+
+    <div class="card" id="notifSection">
+      <h2>4. Thông báo của tôi</h2>
+      <button class="secondary" onclick="loadNotifications()">Làm mới thông báo</button>
+      <table>
+        <thead>
+          <tr>
+            <th>Thời gian</th>
+            <th>Nội dung</th>
+          </tr>
+        </thead>
+        <tbody id="notifBody"></tbody>
+      </table>
+    </div>
+
+    <!-- 5. KHU VỰC ADMIN: DUYỆT ĐƠN & THỐNG KÊ -->
+    <div class="card hidden" id="adminSection">
+      <h2>5. Quản trị (Admin): Duyệt đơn & Thống kê</h2>
+      <div class="row" style="margin-bottom:12px">
+        <select id="adminFilterStatus" onchange="loadAdminBookings()">
+          <option value="">Tất cả trạng thái</option>
+          <option value="Pending" selected>Pending</option>
+          <option value="Approved">Approved</option>
+          <option value="Rejected">Rejected</option>
+          <option value="Cancelled">Cancelled</option>
+        </select>
+        <button onclick="loadAdminBookings()">Tải danh sách đơn</button>
+        <button class="secondary" onclick="loadStats()">Tải thống kê</button>
+      </div>
+      <div id="statsBox" class="stats-grid" style="margin-bottom:14px"></div>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Người mượn</th>
+            <th>Phòng</th>
+            <th>Ngày</th>
+            <th>Ca</th>
+            <th>Mục đích</th>
+            <th>Trạng thái</th>
+            <th>Duyệt / Từ chối</th>
+          </tr>
+        </thead>
+        <tbody id="adminBookingsBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const API_BASE = 'http://localhost:5000/api';
+    let token = localStorage.getItem('rbm_token') || '';
+    let currentUser = JSON.parse(localStorage.getItem('rbm_user') || 'null');
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.background = isError ? '#991b1b' : '#111827';
+      el.style.display = 'block';
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3500);
+    }
+
+    function renderAuthUI() {
+      const bar = document.getElementById('userBar');
+      const adminSec = document.getElementById('adminSection');
+      if (token && currentUser) {
+        bar.innerHTML = `
+          <span>Xin chào, <b>${currentUser.full_name}</b> (${currentUser.role})</span>
+          <button class="secondary" onclick="logout()">Đăng xuất</button>
+        `;
+        if (currentUser.role === 'Admin') {
+          adminSec.classList.remove('hidden');
+          loadAdminBookings();
+          loadStats();
+        } else {
+          adminSec.classList.add('hidden');
+        }
+        loadMyBookings();
+        loadNotifications();
+      } else {
+        adminSec.classList.add('hidden');
+        bar.innerHTML = `
+          <input id="loginUsername" type="text" placeholder="Username" value="202414782" />
+          <input id="loginPassword" type="password" placeholder="Password" value="123456" />
+          <button onclick="login()">Đăng nhập</button>
+        `;
+      }
+    }
+
+    async function login() {
+      const username = document.getElementById('loginUsername').value.trim();
+      const password = document.getElementById('loginPassword').value;
+      const res = await fetch(`${API_BASE}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.message || 'Đăng nhập thất bại', true);
+      token = data.token;
+      currentUser = data.user;
+      localStorage.setItem('rbm_token', token);
+      localStorage.setItem('rbm_user', JSON.stringify(currentUser));
+      showToast(`Đăng nhập thành công (${currentUser.role})`);
+      renderAuthUI();
+    }
+
+    function logout() {
+      token = '';
+      currentUser = null;
+      localStorage.removeItem('rbm_token');
+      localStorage.removeItem('rbm_user');
+      document.getElementById('myBookingsBody').innerHTML = '';
+      document.getElementById('notifBody').innerHTML = '';
+      renderAuthUI();
+      showToast('Đã đăng xuất');
+    }
+
+    function selectRoomToBook(roomId) {
+      document.getElementById('bookRoomId').value = roomId;
+      document.getElementById('bookDate').value = document.getElementById('searchDate').value;
+      document.getElementById('bookShift').value = document.getElementById('searchShift').value;
+      showToast(`Đã chọn phòng ${roomId}`);
+    }
+
+    function renderRooms(rooms) {
+      const tbody = document.getElementById('roomsTableBody');
+      if (!rooms.length) {
+        tbody.innerHTML = `<tr><td colspan="7">Không có phòng phù hợp.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rooms.map(r => `
+        <tr>
+          <td>${r.room_id}</td>
+          <td><b>${r.room_name}</b></td>
+          <td>${r.building}</td>
+          <td>${r.capacity}</td>
+          <td>${r.equipment || ''}</td>
+          <td><span class="badge ${r.status}">${r.status}</span></td>
+          <td><button onclick="selectRoomToBook('${r.room_id}')">Chọn mượn</button></td>
+        </tr>
+      `).join('');
+    }
+
+    async function searchAvailableRooms() {
+      const date = document.getElementById('searchDate').value;
+      const shift = document.getElementById('searchShift').value;
+      const building = document.getElementById('searchBuilding').value.trim();
+      const minCap = document.getElementById('searchCapacity').value;
+      if (!date || !shift) return showToast('Vui lòng chọn ngày và ca học', true);
+
+      const params = new URLSearchParams({ date, shift });
+      if (building) params.append('building', building);
+      if (minCap) params.append('min_capacity', minCap);
+
+      const res = await fetch(`${API_BASE}/rooms/available?${params.toString()}`);
+      const data = await res.json();
+      if (!res.ok) return showToast(data.message || 'Lỗi tra cứu', true);
+      renderRooms(data.rooms || []);
+      showToast(`Tìm thấy ${data.total} phòng trống`);
+    }
+
+    async function loadAllRooms() {
+      const res = await fetch(`${API_BASE}/rooms`);
+      const data = await res.json();
+      renderRooms(Array.isArray(data) ? data : []);
+    }
+
+    async function createBooking() {
+      if (!token) return showToast('Bạn cần đăng nhập trước khi gửi đơn', true);
+      const room_id = document.getElementById('bookRoomId').value.trim();
+      const booking_date = document.getElementById('bookDate').value;
+      const shift = document.getElementById('bookShift').value;
+      const purpose = document.getElementById('bookPurpose').value.trim();
+
+      const res = await fetch(`${API_BASE}/bookings`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ room_id, booking_date, shift, purpose })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.message || 'Không thể tạo đơn', true);
+
+      showToast('Gửi đơn mượn phòng thành công!');
+      document.getElementById('bookPurpose').value = '';
+      loadMyBookings();
+      loadNotifications();
+      searchAvailableRooms();
+    }
+
+    async function loadMyBookings() {
+      if (!token) return;
+      const res = await fetch(`${API_BASE}/bookings/my`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const rows = await res.json();
+      const tbody = document.getElementById('myBookingsBody');
+      if (!Array.isArray(rows) || !rows.length) {
+        tbody.innerHTML = `<tr><td colspan="8">Chưa có đơn mượn nào.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map(b => `
+        <tr>
+          <td>#${b.booking_id}</td>
+          <td>${b.room_name} (${b.building})</td>
+          <td>${b.booking_date}</td>
+          <td>${b.shift}</td>
+          <td>${b.purpose}</td>
+          <td><span class="badge ${b.status}">${b.status}</span></td>
+          <td>${b.reject_reason || '-'}</td>
+          <td>
+            ${['Pending', 'Approved'].includes(b.status)
+              ? `<button class="danger" onclick="cancelBooking(${b.booking_id})">Hủy</button>`
+              : '-'}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function cancelBooking(id) {
+      const res = await fetch(`${API_BASE}/bookings/${id}/cancel`, {
+        method: 'PATCH',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.message || 'Lỗi hủy đơn', true);
+      showToast('Đã hủy đơn');
+      loadMyBookings();
+      searchAvailableRooms();
+    }
+
+    async function loadNotifications() {
+      if (!token) return;
+      const res = await fetch(`${API_BASE}/notifications`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const rows = await res.json();
+      const tbody = document.getElementById('notifBody');
+      if (!Array.isArray(rows) || !rows.length) {
+        tbody.innerHTML = `<tr><td colspan="2">Không có thông báo.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map(n => `
+        <tr>
+          <td>${n.created_at}</td>
+          <td>${n.content}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function loadAdminBookings() {
+      if (!token || currentUser?.role !== 'Admin') return;
+      const status = document.getElementById('adminFilterStatus').value;
+      const q = status ? `?status=${encodeURIComponent(status)}` : '';
+      const res = await fetch(`${API_BASE}/bookings${q}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const rows = await res.json();
+      const tbody = document.getElementById('adminBookingsBody');
+      if (!Array.isArray(rows) || !rows.length) {
+        tbody.innerHTML = `<tr><td colspan="8">Không có đơn nào.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map(b => `
+        <tr>
+          <td>#${b.booking_id}</td>
+          <td>${b.full_name} (${b.user_id})</td>
+          <td>${b.room_name}</td>
+          <td>${b.booking_date}</td>
+          <td>${b.shift}</td>
+          <td>${b.purpose}</td>
+          <td><span class="badge ${b.status}">${b.status}</span></td>
+          <td>
+            ${b.status === 'Pending' ? `
+              <button class="success" onclick="reviewBooking(${b.booking_id}, 'approve')">Duyệt</button>
+              <button class="danger" onclick="reviewBooking(${b.booking_id}, 'reject')">Từ chối</button>
+            ` : (b.reject_reason || '-')}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function reviewBooking(id, action) {
+      let reject_reason = null;
+      if (action === 'reject') {
+        reject_reason = prompt('Nhập lý do từ chối đơn:');
+        if (!reject_reason || !reject_reason.trim()) {
+          return showToast('Cần nhập lý do từ chối', true);
+        }
+      }
+      const res = await fetch(`${API_BASE}/bookings/${id}/review`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ action, reject_reason })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.message || 'Lỗi duyệt đơn', true);
+      showToast(action === 'approve' ? 'Đã phê duyệt đơn' : 'Đã từ chối đơn');
+      loadAdminBookings();
+      loadStats();
+      loadNotifications();
+    }
+
+    async function loadStats() {
+      if (!token || currentUser?.role !== 'Admin') return;
+      const res = await fetch(`${API_BASE}/stats/summary`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (!res.ok) return;
+      const box = document.getElementById('statsBox');
+      const roomHtml = (data.byRoom || []).map(r => `<div>${r.room_name}: <b>${r.total_bookings}</b> đơn duyệt</div>`).join('');
+      const statusHtml = (data.byStatus || []).map(s => `<div>${s.status}: <b>${s.count}</b></div>`).join('');
+      box.innerHTML = `
+        <div class="stat-box"><b>Số lượt duyệt theo phòng</b>${roomHtml || '<div>-</div>'}</div>
+        <div class="stat-box"><b>Tổng đơn theo trạng thái</b>${statusHtml || '<div>-</div>'}</div>
+      `;
+    }
+
+    renderAuthUI();
+    searchAvailableRooms();
+  </script>
+</body>
+</html>
